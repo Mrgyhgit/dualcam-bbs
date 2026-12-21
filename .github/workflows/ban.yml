@@ -1,0 +1,75 @@
+name: ban
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        description: "要限制发言的 GitHub 用户名"
+        required: true
+      unban:
+        description: "填 1 表示解除限制（同时重新打开被自动关闭的帖子请手动处理）"
+        required: false
+        default: "0"
+permissions:
+  issues: write
+  contents: write
+jobs:
+  ban:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: update blocked list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TARGET: ${{ github.event.inputs.user }}
+          UNBAN: ${{ github.event.inputs.unban }}
+          KEEP: ${{ github.event.inputs.unban }}
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os, subprocess
+          repo = os.environ["REPO"]
+          target = os.environ["TARGET"].strip().lower()
+          unban = os.environ.get("KEEP", "0").strip() == "1"
+          path = "moderation/blocked_users.txt"
+          try:
+              raw = open(path, encoding="utf-8").read()
+          except FileNotFoundError:
+              raw = "# 封禁名单\n"
+          lines = [l for l in raw.split("\n")]
+          users = [l.strip().lower() for l in lines if l.strip() and not l.strip().startswith("#")]
+          if unban:
+              users = [u for u in users if u != target]
+          else:
+              if target not in users:
+                  users.append(target)
+          header = "# 车友社区封禁名单（应用层封号）\n# 一行一个 GitHub 用户名\n"
+          open(path, "w", encoding="utf-8").write(header + "\n".join(users) + "\n")
+          print("blocked now:", users)
+          PY
+          git config user.name "dualcam-bot"
+          git config user.email "bot@local"
+          git add moderation/blocked_users.txt
+          git commit -m "ban: ${{ github.event.inputs.user }}" || echo "no change"
+          git push
+      - name: close his issues
+        if: ${{ github.event.inputs.unban != '1' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TARGET: ${{ github.event.inputs.user }}
+        run: |
+          set -e
+          nums=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/issues?state=open&per_page=100&creator=$TARGET" \
+            | python3 -c "import sys,json;print(' '.join(str(i['number']) for i in json.load(sys.stdin)))")
+          echo "issues: $nums"
+          for n in $nums; do
+            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/issues/$n/labels" \
+              -d '{"labels":["blocked"]}' > /dev/null
+            curl -s -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/issues/$n" \
+              -d '{"state":"closed"}' > /dev/null
+            echo "closed #$n"
+          done
