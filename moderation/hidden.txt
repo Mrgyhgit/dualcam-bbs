@@ -1,2 +1,2 @@
-issue:3
-issue:10
+# 超管隐藏名单（只在本 App 内过滤，不动对方 GitHub 数据）
+# 帖子写 issue:12，评论写 comment:345，一行一条
