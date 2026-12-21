@@ -109,7 +109,11 @@ def main():
         return
     abuse, ad = load_words()
     blocked = load_blocked()
-    author = (os.environ.get("AUTHOR", "") or "").strip().lower()
+    # 评论事件里 AUTHOR 是楼主，真正发言的是 COMMENT_AUTHOR，必须分开判
+    if EVENT == "issue_comment":
+        author = (os.environ.get("COMMENT_AUTHOR", "") or "").strip().lower()
+    else:
+        author = (os.environ.get("AUTHOR", "") or "").strip().lower()
     banned = author in blocked
     if banned:
         print("作者 %s 在封禁名单里" % author)
