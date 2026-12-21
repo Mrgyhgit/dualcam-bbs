@@ -65,6 +65,21 @@ def load_words():
     return abuse, ad
 
 
+def load_blocked():
+    """封禁名单：被封的人发什么都被关掉（应用层封号，不动他的 GitHub 账号）"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "blocked_users.txt")
+    users = set()
+    if not os.path.exists(path):
+        return users
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            s = line.strip().lower()
+            if s and not s.startswith("#"):
+                users.add(s)
+    return users
+
+
 def norm(s):
     """小写、全角转半角、只留中英文数字，防「傻*逼」「傻 逼」绕过"""
     out = []
@@ -93,6 +108,11 @@ def main():
         print("PR，跳过")
         return
     abuse, ad = load_words()
+    blocked = load_blocked()
+    author = (os.environ.get("AUTHOR", "") or "").strip().lower()
+    banned = author in blocked
+    if banned:
+        print("作者 %s 在封禁名单里" % author)
 
     if EVENT == "issue_comment":
         text = COMMENT
@@ -114,7 +134,13 @@ def main():
     print("abuse=%s ad=%s phone=%s wx=%s target=%s" % (hit_abuse, hit_ad, has_phone, has_wx, target))
 
     if target == "comment":
-        if hit_abuse:
+        if banned:
+            if COMMENT_ID:
+                api("/repos/%s/issues/comments/%s" % (REPO, COMMENT_ID), "DELETE")
+            api("/repos/%s/issues/%s/comments" % (REPO, NUMBER), "POST",
+                {"body": "该账号已被限制在社区发言，评论已删除。"})
+            print("封禁账号的评论已删除")
+        elif hit_abuse:
             if COMMENT_ID:
                 api("/repos/%s/issues/comments/%s" % (REPO, COMMENT_ID), "DELETE")
             api("/repos/%s/issues/%s/comments" % (REPO, NUMBER), "POST",
@@ -128,6 +154,14 @@ def main():
         return
 
     # 新帖 / 编辑帖子
+    if banned:
+        add_label("blocked")
+        api("/repos/%s/issues/%s/comments" % (REPO, NUMBER), "POST",
+            {"body": "该账号已被限制在社区发言，本帖已关闭。\n\n这只影响 App 内的社区交流，不影响你的 GitHub 账号。"})
+        api("/repos/%s/issues/%s" % (REPO, NUMBER), "PATCH", {"state": "closed"})
+        print("封禁账号的帖子已关闭")
+        return
+
     if hit_abuse:
         add_label("blocked")
         api("/repos/%s/issues/%s/comments" % (REPO, NUMBER), "POST",
