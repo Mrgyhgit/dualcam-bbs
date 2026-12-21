@@ -67,3 +67,18 @@ ad|套现
 ad|出售账号
 ad|买卖驾照分
 ad|代扣分
+#
+# ---------------- 英文脏话 ----------------
+abuse|fuck
+abuse|fucking
+abuse|shit
+abuse|bitch
+abuse|asshole
+abuse|bastard
+abuse|idiot
+abuse|stupid
+abuse|retard
+abuse|dick
+abuse|pussy
+abuse|motherfucker
+abuse|wtf
