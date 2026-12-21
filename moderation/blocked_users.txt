@@ -11,3 +11,4 @@
 #
 # 示例（去掉前面的 # 才生效）：
 # spam-user-001
+testspamuser
